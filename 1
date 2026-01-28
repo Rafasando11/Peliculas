@@ -1,0 +1,61 @@
+import pandas as pd
+import matplotlib.pyplot as plt
+import statsmodels.api as sm
+
+# Cargar los datos
+df_ventas = pd.read_csv('/workspace/ventas_peliculas.csv')
+df_promocion = pd.read_csv('/workspace/promocion_peliculas.csv')
+
+# Combinación de DataFrames (Left Join)
+# Validamos 1:m porque una película en una fecha puede tener múltiples registros de promoción
+df_final = pd.merge(df_ventas, df_promocion, on=['fecha', 'titulo'], how='left', validate="1:m")
+
+# Rellenar valores nulos resultantes del join (suponemos 0 en promociones si no hay dato)
+df_final = df_final.fillna(0)
+
+# Verificación de nulos
+print("Conteo de nulos por columna:\n", df_final.isna().sum())
+
+# Gráfico de líneas: Ventas semanales
+df_final.groupby('fecha')['ventas_boletos'].sum().plot(kind='line', figsize=(10,5), title='Tendencia Semanal de Ventas')
+plt.ylabel('Ventas de Boletos')
+plt.show()
+
+# Gráfico de barras: Impacto de eventos promocionales
+# Comparamos el promedio de ventas con y sin eventos
+df_final.groupby('eventos_promocionales')['ventas_boletos'].mean().plot(kind='bar', color=['skyblue', 'salmon'], title='Ventas Promedio: Con vs Sin Promoción')
+plt.ylabel('Ventas Promedio')
+plt.show()
+
+# Boxplot para detectar outliers
+df_final['ventas_boletos'].plot(kind='box', title='Distribución de Ventas y Outliers')
+plt.show()
+
+# Matriz de correlación
+variables_interes = ['ventas_boletos', 'calificacion', 'eventos_promocionales', 'participacion_promocion']
+correlacion = df_final[variables_interes].corr()
+print("\nMatriz de Correlación de Pearson:\n", correlacion)
+
+# Definir variables independientes (X) y dependiente (y)
+X = df_final[['calificacion', 'eventos_promocionales', 'participacion_promocion']]
+y = df_final['ventas_boletos']
+
+# Añadir la constante (intercepto) requerida por statsmodels
+X = sm.add_constant(X)
+
+# Entrenar el modelo
+modelo = sm.OLS(y, X).fit()
+
+# Mostrar el resumen del modelo (Coeficientes, R², p-values)
+print(modelo.summary())
+
+# Realizar predicciones
+df_final['ventas_predichas'] = modelo.predict(X)
+
+# Gráfico de comparación: Real vs Predicho
+plt.figure(figsize=(10,5))
+plt.plot(df_final['ventas_boletos'].values, label='Real', color='steelblue', alpha=0.7)
+plt.plot(df_final['ventas_predichas'].values, label='Predicho', color='red', linestyle='--')
+plt.title('Comparación: Ventas Reales vs. Predicciones del Modelo')
+plt.legend()
+plt.show()
